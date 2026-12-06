@@ -145,7 +145,7 @@ AI Anchor 不建 TUN，也不改路由和系统代理，只开一个本机端口
    - `anchor run claude`：Claude Code 等命令行工具，注入 `HTTPS_PROXY`。
    - `anchor launch claude-desktop`：桌面客户端，带 `--proxy-server` 启动。
    - `anchor browser`：AI 专用浏览器，独立配置目录。
-   - `anchor shortcut claude-desktop`：在桌面创建“Claude 桌面版 - AI Anchor”快捷方式。
+   - `anchor shortcut claude-desktop`：在桌面创建“Claude 桌面版 - AI Anchor”快捷方式。图标从应用程序里取出来，存成数据目录 `icons\` 里的 .ico 文件：微软商店装的应用目录名带版本号，快捷方式要是直接用程序的图标，应用一更新就显示不出来。想换成自己的图片，加 `--icon <图片文件>`（png、jpg、bmp、gif 或 ico；不是正方形的按比例缩小、居中，空出的地方透明）。重新运行这条命令会覆盖原来的快捷方式。
 
 ## 升级
 
@@ -241,7 +241,7 @@ AI Anchor 不建 TUN，也不改路由和系统代理，只开一个本机端口
 | `anchor run <程序> [参数…]` | 检查通过后注入代理环境变量运行，退出码透传 |
 | `anchor launch <应用>` | 检查通过后带代理参数启动桌面客户端；应用已在运行时拒绝（单实例会丢弃新参数） |
 | `anchor browser [网址]` | 打开 AI 专用浏览器（Edge / Chrome） |
-| `anchor shortcut <应用或 browser>` | 创建“应用名 - AI Anchor”快捷方式 |
+| `anchor shortcut <应用或 browser> [--icon 图片]` | 创建“应用名 - AI Anchor”快捷方式；图标存在数据目录的 `icons\` 里，`--icon` 换成自己的图片 |
 | `anchor rules --format singbox\|mihomo\|list` | 输出 AI 域名规则集，供插件模式使用 |
 | `anchor repair` | 把被 Claude 桌面版等 MSIX 应用重定向到其私有目录的数据目录副本合并回原位置（不覆盖原位置已有的文件） |
 | `anchor upgrade [目录] [--to 安装目录] [--dry-run] [--service]` | 把新编译的程序换进安装目录，需要时重启用户代理，没启动成功就换回原来的；`--service` 把特权服务也一起更新。见上面“升级” |
@@ -386,7 +386,7 @@ AI 专用浏览器的启动参数如下。它是一个独立实例，用户日�
 - **不要在 Claude 桌面版等 MSIX 应用的终端里初始化或启动 AI Anchor**：
   - 原因：从这类应用里启动的进程（例如 Claude 桌面版的终端面板和其中的 Claude Code）写到 `%LOCALAPPDATA%` 的新文件，会被 Windows 重定向到该应用的私有目录 `%LOCALAPPDATA%\Packages\<应用>\LocalCache\Local\`。特权服务、登录自启的用户代理和普通终端都看不到这些文件。
   - 实测：这类进程不一定有应用包身份，所以 `anchor` 不靠包身份判断，而是写一个临时文件，看它是否落进某个应用的私有目录。
-  - 在这种环境里，`anchor` 会拒绝 `init`、`gen`、`up`、`baseline`、`launch`、`browser`、`agent start / install / uninstall`、`upgrade`（`upgrade --dry-run` 除外），并给出要在普通终端里运行的完整命令。`anchor-agent` 也拒绝启动。
+  - 在这种环境里，`anchor` 会拒绝 `init`、`gen`、`up`、`baseline`、`launch`、`browser`、`shortcut`、`agent start / install / uninstall`、`upgrade`（`upgrade --dry-run` 除外），并给出要在普通终端里运行的完整命令。`anchor-agent` 也拒绝启动。
   - `check` 照常运行，但不写体检记录。其他查看类命令照常运行。
   - 已经发生过重定向时，`anchor` 的每条命令都会提示私有副本的位置，并让你在普通终端里运行 `anchor repair`。
   - `anchor repair` 合并副本时不覆盖原位置已有的文件：

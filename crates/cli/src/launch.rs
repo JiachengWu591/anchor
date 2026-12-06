@@ -168,8 +168,9 @@ pub fn launch_browser(cfg: &Config, paths: &Paths, url: Option<&str>) -> Result<
 }
 
 /// 创建“应用名 - AI Anchor”快捷方式，指向 anchor launch / anchor browser。
-pub fn create_shortcut(paths: &Paths, target: &str, dir: Option<&Path>) -> Result<()> {
-    let (label, args, icon) = if target == "browser" {
+/// 图标存进数据目录（见 icon.rs）：给了 picture 就用它，否则从应用程序里取。
+pub fn create_shortcut(paths: &Paths, target: &str, dir: Option<&Path>, picture: Option<&Path>) -> Result<()> {
+    let (label, args, exe) = if target == "browser" {
         let cfg = Config::load(paths)?;
         ("AI 专用浏览器".to_string(), "browser --pause-on-error".to_string(), browser_exe(&cfg)?)
     } else {
@@ -178,6 +179,18 @@ pub fn create_shortcut(paths: &Paths, target: &str, dir: Option<&Path>) -> Resul
             .find(|f| f.id == target && f.kind == Kind::Desktop)
             .with_context(|| format!("没有找到 {target}。可选：claude-desktop、chatgpt-desktop、cursor、browser"))?;
         (f.label.to_string(), format!("launch {target} --pause-on-error"), f.exe)
+    };
+    let icon = match picture {
+        Some(file) => crate::icon::save(&paths.icons_dir(), target, &crate::icon::from_image(file)?)?,
+        // 浏览器装在固定位置，路径不带版本号，直接用
+        None if target == "browser" => exe,
+        None => match crate::icon::from_exe(&exe).and_then(|ico| crate::icon::save(&paths.icons_dir(), target, &ico)) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("警告：取不出 {label} 的图标（{e:#}），先直接用程序里的；{label} 更新后图标可能显示不出来，到时再运行一次这条命令。");
+                exe
+            }
+        },
     };
     let me = std::env::current_exe()?;
     // 结尾的反斜杠会把右引号转义掉，先去掉。
@@ -207,6 +220,7 @@ pub fn create_shortcut(paths: &Paths, target: &str, dir: Option<&Path>) -> Resul
     );
     let out = ps::run_ok(&script)?;
     println!("已创建快捷方式：{}", out.trim());
+    println!("图标：{}", icon.display());
     Ok(())
 }
 

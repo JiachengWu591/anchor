@@ -29,6 +29,7 @@ version = "0.3.1"
 dependencies = [
  "anchor-core",
  "anyhow",
+ "base64",
  "clap",
  "ctrlc",
  "humantime",
