@@ -8,6 +8,7 @@ mod agentctl;
 mod check;
 mod consist;
 mod exitcmd;
+mod icon;
 mod install;
 mod launch;
 mod uninstall;
@@ -166,6 +167,9 @@ enum Cmd {
         /// 快捷方式所在目录
         #[arg(long)]
         dir: Option<PathBuf>,
+        /// 图标换成这张图片（png、jpg、bmp、gif 或 ico）；不写就用应用自己的图标
+        #[arg(long, value_name = "FILE")]
+        icon: Option<PathBuf>,
     },
     /// 输出 AI 域名规则集，供插件模式或其他代理软件使用
     Rules {
@@ -338,6 +342,7 @@ fn unsafe_in_package(cmd: &Cmd) -> bool {
             | Cmd::Exit { action: ExitCmd::Use { .. } }
             | Cmd::Launch { .. }
             | Cmd::Browser { .. }
+            | Cmd::Shortcut { .. }
             | Cmd::Repair
             | Cmd::Upgrade { dry_run: false, check: false, .. }
             | Cmd::Install { dry_run: false, .. }
@@ -420,7 +425,7 @@ fn real_main(cli: Cli) -> Result<i32> {
         Cmd::Browser { url, pause_on_error } => {
             pause_if_err(pause_on_error, || launch::launch_browser(&Config::load(&paths)?, &paths, url.as_deref()))?
         }
-        Cmd::Shortcut { target, dir } => launch::create_shortcut(&paths, &target, dir.as_deref())?,
+        Cmd::Shortcut { target, dir, icon } => launch::create_shortcut(&paths, &target, dir.as_deref(), icon.as_deref())?,
         Cmd::Rules { format } => rules::print(&format)?,
         Cmd::Repair => sandbox::repair(&paths)?,
         Cmd::Install { to, no_path, dry_run } => install::run(&paths, &install::Args { to, no_path, dry_run })?,

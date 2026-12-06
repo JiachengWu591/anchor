@@ -40,6 +40,8 @@ impl Paths {
     pub fn agent_log(&self) -> PathBuf { self.log_dir().join("agent.log") }
     /// 新版本提醒：上次查到的最新版本、通知过哪个版本
     pub fn update_state(&self) -> PathBuf { self.home.join("update.json") }
+    /// 快捷方式用的图标（anchor shortcut 存的 .ico）
+    pub fn icons_dir(&self) -> PathBuf { self.home.join("icons") }
 }
 
 /// 一个 sing-box 出站：除 name 外的字段原样透传给 sing-box。
