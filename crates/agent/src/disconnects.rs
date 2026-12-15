@@ -114,7 +114,7 @@ fn burst(sh: Arc<Shared>, cfg: Arc<Config>, domain: String) {
     thread::spawn(move || {
         const NOTE: &str = "突发";
         let note = |n: &str| if n.is_empty() { NOTE.to_string() } else { format!("{NOTE}：{n}") };
-        let (ok, ms, n) = health::local_probe(&net::agent_direct(Duration::from_secs(3)), &cfg.check.local_url);
+        let (ok, ms, n) = health::local_probe(&cfg.check.local_url);
         sh.tl.probe("local", health::local_via(), ok, ms, &note(&n));
 
         let api = ClashApi::new(&cfg);

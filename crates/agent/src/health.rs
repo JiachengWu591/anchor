@@ -26,6 +26,7 @@ const CHAIN_EVERY: Duration = Duration::from_secs(30);
 pub const CHAIN_TIMEOUT_MS: u32 = 5000;
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 const BYPASS_TIMEOUT: Duration = Duration::from_secs(2);
+const LOCAL_TIMEOUT: Duration = Duration::from_secs(3);
 /// 连通性检测地址的 IP 多久重新解析一次（只在本机上网正常时解析，免得断网时卡在 DNS 上）
 const RESOLVE_EVERY: Duration = Duration::from_secs(600);
 
@@ -69,7 +70,6 @@ pub fn spawn(sh: Arc<Shared>, cfg: &Config, stop: Arc<AtomicBool>) -> JoinHandle
 /// 本机网络三段探测，带记忆。某个网关在这次运行里从没回过 ping、或者绕开 VPN 的连接从没连上过，
 /// 它们的失败就不记：有的网络不回 ping，有的 VPN 不许绕开它，这些是“测不了”，不是故障。
 struct LocalProbes {
-    direct: ureq::Agent,
     url: String,
     host_port: Option<(String, u16)>,
     addrs: Vec<SocketAddrV4>,
@@ -85,7 +85,6 @@ struct LocalProbes {
 impl LocalProbes {
     fn new(url: &str) -> Self {
         Self {
-            direct: net::agent_direct(Duration::from_secs(3)),
             url: url.to_string(),
             host_port: host_port(url),
             addrs: Vec::new(),
@@ -162,7 +161,7 @@ impl LocalProbes {
         }
 
         let at = Instant::now();
-        let (ok, ms, note) = local_probe(&self.direct, &self.url);
+        let (ok, ms, note) = local_probe(&self.url);
         let target = via_label(up, dst);
         sh.tl.probe("local", target, ok, ms, &note);
         {
@@ -238,9 +237,13 @@ fn twice(mut f: impl FnMut() -> (bool, Option<u64>, String)) -> (bool, Option<u6
     if second.0 { (true, second.1, format!("{}；第一次：{}", anchor_core::disconnect::RETRIED, first.2)) } else { second }
 }
 
-/// 不经代理访问连通性检测地址：(成功, 毫秒, 说明)。
-pub fn local_probe(direct: &ureq::Agent, url: &str) -> (bool, Option<u64>, String) {
-    twice(|| match net::get(direct, url) {
+/// 不经代理访问连通性检测地址：(成功, 毫秒, 说明)。毫秒数包括解析域名和建立连接。
+///
+/// 每次都新建连接，不复用上一次的：VPN 断开时建立的连接，在 VPN 连回来之后仍然绕开它走，
+/// 复用它就会在 VPN 卡住时报“本机上网正常”。真机上一周 70 次一分钟以上的锁住里，有 20 次它报正常，
+/// 而同一时间新建的连接全部失败。
+pub fn local_probe(url: &str) -> (bool, Option<u64>, String) {
+    twice(|| match net::get(&net::agent_direct(LOCAL_TIMEOUT), url) {
         Ok(r) if (200..400).contains(&r.code) => (true, Some(r.elapsed.as_millis() as u64), String::new()),
         Ok(r) => (false, None, format!("HTTP {}", r.code)),
         Err(e) => (false, None, format!("{e:#}").chars().take(200).collect()),
@@ -258,6 +261,9 @@ pub fn chain_probe(api: &ClashApi, probe_url: &str) -> (bool, Option<u64>, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
 
     #[test]
     fn host_and_port_from_url() {
@@ -265,6 +271,38 @@ mod tests {
         assert_eq!(host_port("https://example.com"), Some(("example.com".into(), 443)));
         assert_eq!(host_port("http://127.0.0.1:28080/a.txt"), Some(("127.0.0.1".into(), 28080)));
         assert_eq!(host_port("nonsense"), None);
+    }
+
+    /// 旧连接还活着、新连接已经建不起来（VPN 断开时建立的连接，在 VPN 连回来却卡住之后就是这样）：
+    /// 本机上网要报失败，不能拿旧连接的结果当数。
+    #[test]
+    fn local_probe_never_reuses_a_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/connecttest.txt", listener.local_addr().unwrap());
+        let (tx, closed) = mpsc::channel();
+        // 接两个连接就不再监听；接下的连接一直保持着，来一个请求答一个
+        thread::spawn(move || {
+            for _ in 0..2 {
+                let (conn, _) = listener.accept().unwrap();
+                thread::spawn(move || {
+                    let mut lines = BufReader::new(conn.try_clone().unwrap()).lines();
+                    while let Some(Ok(line)) = lines.next() {
+                        if line.is_empty() {
+                            (&conn).write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                        }
+                    }
+                });
+            }
+            drop(listener);
+            tx.send(()).unwrap();
+        });
+
+        assert!(local_probe(&url).0);
+        assert!(local_probe(&url).0);
+        closed.recv_timeout(Duration::from_secs(5)).expect("两次探测应该是两个连接");
+        let (ok, _, note) = local_probe(&url);
+        assert!(!ok, "新连接建不起来，就是上不了网");
+        assert!(!note.is_empty());
     }
 
     #[test]
